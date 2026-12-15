@@ -46,3 +46,5 @@ Set PYTHON_SOURCE to an isolated clone of the original project for paired Playwr
 ![Mobile list in dark mode](screenshots/wasm-390-dark.png)
 
 The sandbox limits a modal's backdrop to the extension frame. The LNbits sidebar and toolbar stay visible.
+
+See [third-party notices](THIRD_PARTY_LICENSE) for the LNbits bridge and WIT adaptations.
