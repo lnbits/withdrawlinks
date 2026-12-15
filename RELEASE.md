@@ -1,4 +1,4 @@
-# Withdraw Links 0.1.0
+# Withdraw Links 0.1.0 (unreleased draft)
 
 Rust WASM migration of [lnbits/withdraw](https://github.com/lnbits/withdraw/tree/143c034089d8177162a83f6e3a45af14665fac6f). Create LNURL withdrawals with usage limits, expiry and unique vouchers.
 
