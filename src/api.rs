@@ -39,7 +39,7 @@ pub fn update(v: Value) -> Result {
 pub fn get_link(v: Value) -> Result {
     link(&v, None)?.summary(now())
 }
-pub fn remove(v: Value) -> Result {
+pub fn delete_link(v: Value) -> Result {
     let l = link(&v, None)?;
     if l.pending.is_some() {
         return Err("Reconcile pending withdrawal first");

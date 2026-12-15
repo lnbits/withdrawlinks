@@ -25,7 +25,18 @@ macro_rules! routes{
  }};
 }
 routes!(
-    options, links, create, get_link, update, remove, vouchers, status, check, display, offer,
-    redeem, reconcile
+    options,
+    links,
+    create,
+    get_link,
+    update,
+    delete_link,
+    vouchers,
+    status,
+    check,
+    display,
+    offer,
+    redeem,
+    reconcile
 );
 export!(WithdrawLinks);

@@ -91,7 +91,7 @@
         "sync": true
       },
       {
-        "name": "remove",
+        "name": "delete-link",
         "visibility": "authenticated",
         "sync": true
       },
@@ -193,7 +193,7 @@
     {
       "method": "DELETE",
       "path": "/links/{id}",
-      "export": "remove",
+      "export": "delete-link",
       "auth": "user",
       "response_mode": "http",
       "path_params": {

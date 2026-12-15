@@ -90,7 +90,7 @@ world withdrawlinks {
   export create: func(input: string) -> string;
   export get-link: func(input: string) -> string;
   export update: func(input: string) -> string;
-  export remove: func(input: string) -> string;
+  export delete-link: func(input: string) -> string;
   export vouchers: func(input: string) -> string;
   export status: func(input: string) -> string;
   export check: func(input: string) -> string;
