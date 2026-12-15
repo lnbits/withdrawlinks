@@ -80,10 +80,7 @@ impl Terms {
         {
             return Err("Unsupported currency");
         }
-        let (min, max) = self.units()?;
-        if min > max {
-            return Err("Maximum is below minimum");
-        }
+        self.units()?;
         for address in [&self.webhook_url, &self.custom_url].into_iter().flatten() {
             let url = Url::parse(address).map_err(|_| "Invalid URL")?;
             if url.scheme() != "https"
@@ -163,10 +160,12 @@ impl Terms {
                 .filter(|n| *n > 0 && *n <= 2_100_000_000_000_000)
                 .ok_or("Invalid amount")
         };
-        Ok((
-            parse(&self.min_withdrawable)?,
-            parse(&self.max_withdrawable)?,
-        ))
+        let min = parse(&self.min_withdrawable)?;
+        let max = parse(&self.max_withdrawable)?;
+        if min > max {
+            return Err("Maximum is below minimum");
+        }
+        Ok((min, max))
     }
 }
 
