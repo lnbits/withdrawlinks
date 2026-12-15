@@ -1,0 +1,59 @@
+
+<div class="row q-col-gutter-md justify-center">
+  <div class="col-12 col-sm-6 col-md-5 col-lg-4">
+    <q-card class="q-pa-lg">
+      <q-card-section class="q-pa-none">
+        <div class="text-center">
+          <q-badge v-if="message" color="red" class="q-mb-md">{{message}}</q-badge><div class="text-center q-mb-md" v-if="lnurl"><qrcode-vue class="voucher-qr" :value="lnurl" :size="300" level="M" :margin="4"/><q-input filled readonly dense :model-value="lnurl" @focus="$event.target.select()" /></div>
+        </div>
+        <div class="row q-mt-lg q-gutter-sm">
+          <q-btn outline color="grey" @click="copyText(lnurl)"
+            >Copy LNURL</q-btn
+          >
+          <q-btn
+            outline
+            color="grey"
+            icon="nfc"
+            @click="writeNfcTag(lnurl)"
+            :disable="nfcTagWriting || !nfc || !lnurl"
+          ></q-btn>
+        </div>
+      </q-card-section>
+    </q-card>
+  </div>
+  <div class="col-12 col-sm-6 col-md-5 col-lg-4 q-gutter-y-md">
+    <q-card>
+      <q-card-section>
+        <h6 class="text-subtitle1 q-mb-sm q-mt-none">
+          LNbits LNURL-withdraw link
+        </h6>
+        <p class="q-my-none">
+          Use a LNURL compatible bitcoin wallet to claim the sats.
+        </p>
+      </q-card-section>
+      <q-card-section class="q-pa-none">
+        <q-separator></q-separator>
+        <q-list> <q-expansion-item group="extras" icon="info" label="Powered by LNURL">
+  <q-card>
+    <q-card-section>
+      <p>
+        <b>WARNING: LNURL must be used over https or TOR</b><br />
+        LNURL is a range of lightning-network standards that allow us to use
+        lightning-network differently. An LNURL withdraw is the permission for
+        someone to pull a certain amount of funds from a lightning wallet. In
+        this extension time is also added - an amount can be withdraw over a
+        period of time. A typical use case for an LNURL withdraw is a faucet,
+        although it is a very powerful technology, with much further reaching
+        implications. For example, an LNURL withdraw could be minted to pay for
+        a subscription service.
+      </p>
+      <p>
+        Exploring LNURL and finding use cases, is really helping inform
+        lightning protocol development, rather than the protocol dictating how
+        lightning-network should be engaged with.
+      </p>
+      <q-btn flat no-caps label="Awesome LNURL" @click="open('https://github.com/fiatjaf/awesome-lnurl')" /></q-card-section></q-card></q-expansion-item> </q-list>
+      </q-card-section>
+    </q-card>
+  </div>
+</div>

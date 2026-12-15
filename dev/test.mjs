@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {createRequire} from 'node:module'
+const {BASE_URL: base, ADMIN_TOKEN: owner, LNBITS_CORE_PATH: core} = process.env
+assert.ok(base.startsWith('http://127.0.0.1:'))
+async function http(path, method = 'GET', body, token = owner, key = null) {
+  const res = await fetch(base + path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? {Authorization: 'Bearer ' + token} : {}),
+      ...(key ? {'X-Api-Key': key} : {})
+    },
+    body: JSON.stringify(body)
+  })
+  assert.ok(res.ok, method + ' ' + path + ' ' + res.status)
+  return res.json()
+}
+const endpoint = '/api/v1/ext/withdrawlinks'
+const {chromium} = createRequire(core+'/package.json')('playwright')
+const call=(path,method,body,token)=>http(endpoint+path,method,body,token)
+async function denied(path, method, body, token){
+ const result=await fetch(base+endpoint+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+ assert.ok([400,401,403,404].includes(result.status),'Authorization or validation failure expected')
+}
+const password=randomUUID()
+await http('/users/api/v1/user','POST',{username:'recipient',password,password_repeat:password})
+const {access_token:visitor}=await http('/api/v1/auth','POST',{username:'recipient',password},null)
+await http('/api/v1/extension/withdrawlinks/enable','PUT',undefined,visitor)
+const guest=(await http('/api/v1/auth','GET',undefined,visitor)).wallets[0]
+const admin=(await http('/api/v1/auth')).wallets[0]
+await http('/users/api/v1/balance','PUT',{id:admin.id,amount:20000})
+await http('/api/v1/extension/withdrawlinks/permissions/background-payment','POST',{
+ wallet_id:admin.id,max_amount:500,destination_policy:'external_allowed'
+})
+const data={wallet:admin.id,origin:base,title:'Coffee vouchers',min_withdrawable:25,max_withdrawable:25,uses:2,wait_time:1,enabled:true,is_unique:true,expiry_seconds:0}
+assert.ok((await call('/options')).wallets.some(w=>w.value===admin.id))
+await denied('/links','POST',data,visitor)
+await denied('/links','POST',{...data,uses:251},owner)
+const first=await call('/links','POST',data)
+const path='/links/'+first.id
+await denied(path,'GET',undefined,visitor)
+await denied(path,'DELETE',undefined,visitor)
+assert.equal((await call('/links','GET',undefined,visitor)).total,0)
+const vouchers=(await call(path+'/vouchers')).vouchers
+assert.equal(vouchers.length,2)
+assert.notEqual(vouchers[0].lnurl,vouchers[1].lnurl)
+const pub=async url=>{
+ assert.equal(new URL(url).origin,base)
+ const response=await fetch(url)
+ assert.equal(response.status,200)
+ return response.json()
+}
+const display=await pub(first.share.replace('/ext/withdrawlinks/','/api/v1/ext/withdrawlinks/display/'))
+assert.deepEqual(Object.keys(display).sort(),['lnurl','lnurl_url'])
+assert.equal(display.lnurl,first.lnurl)
+const original=Boolean(process.env.PYTHON_SOURCE)
+if(original)await http('/withdraw/api/v1/links','POST',data,null,admin.adminkey)
+const browser=await chromium.launch()
+try{
+ for(const [width,height] of [[1440,960],[390,844]]){
+  for(const dark of [false,true]){
+   for(const legacy of original?[true,false]:[false]){
+    const context=await browser.newContext({viewport:{width,height},timezoneId:'UTC'})
+    await context.addCookies([{name:'cookie_access_token',value:owner,url:base},{name:'is_lnbits_user_authorized',value:'true',url:base}])
+    const page=await context.newPage()
+    page.setDefaultTimeout(15000)
+    const errors=[]
+    page.on('pageerror',()=>errors.push('page exception'))
+    page.on('console',m=>{if(m.type()==='error'||/content security policy/i.test(m.text()))errors.push('console or CSP error')})
+    await page.addInitScript(()=>{if(window===window.top&&location.protocol==='http:')localStorage.setItem('lnbits.disclaimerShown','true')})
+    const prefix='dist/'+(legacy?'python':'wasm')+'-'+width+'-'+(dark?'dark':'light')
+    await page.goto(base+(legacy?'/withdraw/':'/ext/withdrawlinks')+'?dark='+dark)
+    const ui=legacy?page:page.frameLocator('iframe.wasm-extension-frame')
+    await ui.getByText('Coffee vouchers',{exact:true}).first().waitFor()
+    await ui.locator(dark?'body.body--dark':'body.body--light').waitFor()
+    await page.screenshot({path:prefix+'.png'})
+    await ui.getByRole('button',{name:'Quick vouchers'}).click()
+    await ui.getByText('Number of vouchers',{exact:true}).first().waitFor()
+    await page.waitForTimeout(350)
+    await page.screenshot({path:prefix+'-quick.png'})
+    await ui.getByRole('button',{name:'Cancel'}).first().click()
+    if(!legacy){
+     await ui.getByRole('button',{name:'Advanced withdraw link(s)'}).click()
+     await ui.getByText('Link title *',{exact:true}).first().waitFor()
+     await ui.getByRole('button',{name:'Cancel'}).first().click()
+     await ui.locator('button').filter({hasText:'visibility'}).first().click()
+     await ui.locator('.voucher-qr').first().waitFor()
+     await ui.locator('button').filter({hasText:'print'}).first().click()
+     await page.getByText('Print QR labels (2)?',{exact:true}).waitFor()
+     await page.getByRole('button',{name:'Cancel'}).click()
+     await page.goto(first.share+'?dark='+dark)
+     await ui.locator('.voucher-qr').first().waitFor()
+     assert.equal(await ui.locator('input[readonly]').first().inputValue(),first.lnurl)
+     assert.deepEqual(errors,[])
+    }
+    await context.close()
+    console.log('Verified',prefix)
+   }
+  }
+ }
+}finally{await browser.close()}
+const offer=await pub(first.lnurl_url)
+assert.equal(offer.tag,'withdrawRequest')
+assert.equal(offer.minWithdrawable,25000)
+assert.equal(offer.maxWithdrawable,25000)
+const invoice=async amount=>(await http('/api/v1/payments','POST',{out:false,amount,memo:'voucher test'},null,guest.inkey)).bolt11
+const redeem=(offer,pr,k1=offer.k1)=>pub(offer.callback+'?'+new URLSearchParams({k1,pr}))
+assert.equal((await redeem(offer,'bad')).status,'ERROR')
+assert.equal((await redeem(offer,await invoice(26))).status,'ERROR')
+const bolt=await invoice(25)
+assert.equal((await redeem(offer,bolt,'wrong')).status,'ERROR')
+const race=await Promise.all([redeem(offer,bolt),redeem(offer,bolt)])
+assert.deepEqual(race.map(r=>r.status).sort(),['ERROR','OK'])
+assert.equal((await pub(first.lnurl_url)).status,'ERROR')
+assert.equal((await call(path)).used,1)
+assert.equal((await call(path+'/status')).data[0].state,'paid')
+await denied(path,'PUT',{...data,revision:first.revision},owner)
+const next=await call(path)
+await call(path,'PUT',{...data,revision:next.revision,enabled:false})
+assert.equal((await pub(next.lnurl_url)).status,'ERROR')
+await call(path,'DELETE')
+assert.equal((await call('/links')).total,0)
+const fiat=await call('/links','POST',{...data,currency:'USD',min_withdrawable:0.01,max_withdrawable:0.02})
+const rate=await pub(fiat.lnurl_url)
+assert.deepEqual([rate.minWithdrawable,rate.maxWithdrawable],[10000,20000])
+console.log('Verified FakeWallet payout, concurrency, replay, account boundaries, editing, revocation and fiat limits')
