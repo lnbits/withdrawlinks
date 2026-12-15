@@ -2,28 +2,27 @@
 // so neither the extension nor the print preview needs network access.
 async function voucherQr(value, rotated) {
   const mount = document.createElement('div')
-  const image = document.createElement('canvas')
-  const width = rotated ? 480 : 320
-  image.width = image.height = width
+  // Render the 192 CSS pixel label at twice its width, without resampling
+  // its source bitmap or changing the module grid with devicePixelRatio.
+  const size = (rotated ? 640 : 384) / (window.devicePixelRatio || 1)
   try {
     Vue.render(
-      Vue.h(QrcodeVue.QrcodeCanvas, {value, size: 320, margin: 4, level: 'M'}),
+      Vue.h(QrcodeVue.QrcodeCanvas, {value, size, margin: 4, level: 'M'}),
       mount
     )
     await Vue.nextTick()
+    const canvas = mount.querySelector('canvas')
+    if (!rotated) return canvas.toDataURL('image/png')
+    const image = document.createElement('canvas')
+    const width = 480
+    image.width = image.height = width
     const ctx = image.getContext('2d')
-    const side = rotated ? width / Math.SQRT2 : width
+    const side = width / Math.SQRT2
     ctx.imageSmoothingEnabled = false
     ctx.translate(width / 2, width / 2)
     // The host strips CSS transforms. Rotate only the local QR bitmap.
-    if (rotated) ctx.rotate(-Math.PI / 4)
-    ctx.drawImage(
-      mount.querySelector('canvas'),
-      -side / 2,
-      -side / 2,
-      side,
-      side
-    )
+    ctx.rotate(-Math.PI / 4)
+    ctx.drawImage(canvas, -side / 2, -side / 2, side, side)
     return image.toDataURL('image/png')
   } finally {
     Vue.render(null, mount)

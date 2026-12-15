@@ -124,6 +124,7 @@ export async function verifyPrintBatches({
                 el.lastElementChild.textContent === '25 sat' &&
                 el.style.width === '56mm' &&
                 getComputedStyle(el).breakInside === 'avoid' &&
+                el.querySelector('img')?.naturalWidth === 384 &&
                 box?.width === 192 &&
                 box?.height === 192
               )
@@ -136,18 +137,28 @@ export async function verifyPrintBatches({
         const qr = await reader.readBarcodesFromImageFile(
           new Blob([png], {type: 'image/png'})
         )
+        assert.equal(
+          qr.length,
+          1,
+          'Expected one readable code on label ' + (offset + 1)
+        )
         assert.ok(
-          qr.length === 1 && qr[0].text === vouchers[offset].lnurl,
+          qr[0].text === vouchers[offset].lnurl,
           'Parent label does not match voucher ' + (offset + 1)
         )
         offset++
       }
     }
     assert.equal(offset, 51)
-    assert.equal(await page.evaluate(() => window.printBatches.length), counts.length)
+    assert.equal(
+      await page.evaluate(() => window.printBatches.length),
+      counts.length
+    )
     assert.deepEqual(errors, [])
     console.log(
-      'Verified cancel, parent print batches of ' + counts.join(' and ') + ', all 51 QR labels in order'
+      'Verified cancel, parent print batches of ' +
+        counts.join(' and ') +
+        ', all 51 QR labels in order'
     )
   } finally {
     await context.close()
