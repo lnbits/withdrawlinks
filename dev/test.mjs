@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {createRequire} from 'node:module'
@@ -18,6 +19,8 @@ async function http(path, method = 'GET', body, token = owner, key = null) {
 }
 const endpoint = '/api/v1/ext/withdrawlinks'
 const {chromium} = createRequire(core+'/package.json')('playwright')
+const reader=createRequire(core+'/package.json')('zxing-wasm/reader')
+reader.setZXingModuleOverrides({wasmBinary:readFileSync(core+'/node_modules/zxing-wasm/dist/reader/zxing_reader.wasm')})
 const call=(path,method,body,token)=>http(endpoint+path,method,body,token)
 async function denied(path, method, body, token){
  const result=await fetch(base+endpoint+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
@@ -37,7 +40,9 @@ const data={wallet:admin.id,origin:base,title:'Coffee vouchers',min_withdrawable
 assert.ok((await call('/options')).wallets.some(w=>w.value===admin.id))
 await denied('/links','POST',data,visitor)
 await denied('/links','POST',{...data,uses:251},owner)
-const first=await call('/links','POST',data)
+const first=await call('/links','POST',{...data,webhook_url:'https://hooks.example.org/paid',webhook_headers:JSON.stringify({'X-Fixture':'local-only'}),webhook_body:JSON.stringify({event:'voucher'})})
+assert.ok(!JSON.stringify(first).includes('local-only'))
+assert.equal(first.webhook_url,undefined)
 const path='/links/'+first.id
 await denied(path,'GET',undefined,visitor)
 await denied(path,'DELETE',undefined,visitor)
@@ -92,6 +97,9 @@ try{
      await page.goto(first.share+'?dark='+dark)
      await ui.locator('.voucher-qr').first().waitFor()
      assert.equal(await ui.locator('input[readonly]').first().inputValue(),first.lnurl)
+     const img=await ui.locator('.voucher-qr').first().screenshot()
+     const decoded=await reader.readBarcodesFromImageFile(new Blob([img],{type:'image/png'}))
+     assert.ok(decoded.some(r=>r.text===first.lnurl),'QR must decode to the issued voucher')
      assert.deepEqual(errors,[])
     }
     await context.close()
@@ -115,6 +123,7 @@ assert.deepEqual(race.map(r=>r.status).sort(),['ERROR','OK'])
 assert.equal((await pub(first.lnurl_url)).status,'ERROR')
 assert.equal((await call(path)).used,1)
 assert.equal((await call(path+'/status')).data[0].state,'paid')
+assert.equal((await call(path+'/status')).data[0].webhook,'delivered')
 await denied(path,'PUT',{...data,revision:first.revision},owner)
 const next=await call(path)
 await call(path,'PUT',{...data,revision:next.revision,enabled:false})

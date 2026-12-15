@@ -1,5 +1,7 @@
 """Exercise the actual LNbits extension manager in a disposable FakeWallet server."""
 import asyncio
+from contextlib import asynccontextmanager
+from unittest.mock import patch
 import hashlib
 import json
 import os
@@ -91,6 +93,9 @@ async def run_tests(base):
         release = matches[0]
         assert release["hash"] == hashlib.sha256(ZIP.read_bytes()).hexdigest()
         assert {p["id"] for p in release["permissions"]} == {p["id"] for p in CONFIG["permissions"]}
+        for permission in release["permissions"]:
+            if permission["id"] == "http.request":
+                permission["policies"] = [{"host":"https://hooks.example.org"}]
         response = await api.post(manager, json={
             "ext_id": EXT, "archive": release["archive"], "source_repo": SOURCE,
             "version": VERSION, "permissions": release["permissions"],
@@ -168,7 +173,28 @@ async def test_server(data):
                     if serving.done():
                         raise RuntimeError("Core failed to start")
                     await asyncio.sleep(.05)
-            await run_tests(base)
+            from lnbits.core.wasm_ext.client import http as wasm_http
+            calls = []
+            class Receiver:
+                def __init__(self, **kwargs):
+                    pass
+                async def __aenter__(self):
+                    return self
+                async def __aexit__(self, *exc):
+                    pass
+                @asynccontextmanager
+                async def stream(self, method, url, *, headers, content):
+                    assert url == "https://hooks.example.org/paid" and method == "POST"
+                    sent = json.loads(content)
+                    assert sent["body"] == {"event": "voucher"}
+                    assert sent["payment_request"] and sent["payment_hash"]
+                    calls.append(sent["lnurlw"])
+                    yield httpx.Response(200, content=b"ok")
+
+            with patch.object(wasm_http, "SafeHttpClient", Receiver):
+                await run_tests(base)
+            assert len(calls) == 1
+            print("Verified one scoped synthetic webhook for two competing callbacks")
         finally:
             server.should_exit = True
             await asyncio.wait_for(serving, 15)
