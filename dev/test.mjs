@@ -1,3 +1,4 @@
+import {verifyPrintBatches} from './print-batches.mjs'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -72,6 +73,7 @@ const original=Boolean(process.env.PYTHON_SOURCE)
 if(original)await http('/withdraw/api/v1/links','POST',data,null,admin.adminkey)
 const browser=await chromium.launch()
 try{
+ await verifyPrintBatches({browser, base, owner, reader, call, data})
  for(const [width,height] of [[1440,960],[390,844]]){
   for(const dark of [false,true]){
    for(const legacy of original?[true,false]:[false]){
