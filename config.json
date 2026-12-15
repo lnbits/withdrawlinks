@@ -1,0 +1,326 @@
+{
+  "id": "withdrawlinks",
+  "name": "Withdraw Links",
+  "short_description": "Create LNURL withdrawals with usage limits, expiry and unique vouchers.",
+  "tile": "/ext-assets/withdrawlinks/assets/icon.png",
+  "version": "0.1.0",
+  "min_lnbits_version": "1.7.1",
+  "warning": "Requires LNbits dev e3a66e8035a8708cae1614312dadfe57cd26d21e. Released 1.7.1 lacks atomic extension storage.",
+  "extension_type": "wasm",
+  "contributors": [
+    {
+      "name": "arcbtc",
+      "uri": "https://github.com/arcbtc",
+      "role": "Developer"
+    },
+    {
+      "name": "talvasconcelos",
+      "uri": "https://github.com/talvasconcelos",
+      "role": "Developer"
+    },
+    {
+      "name": "eillarra",
+      "uri": "https://github.com/eillarra",
+      "role": "Developer"
+    },
+    {
+      "name": "dni",
+      "uri": "https://github.com/dni",
+      "role": "Developer"
+    },
+    {
+      "name": "motorina0",
+      "uri": "https://github.com/motorina0",
+      "role": "Developer"
+    },
+    {
+      "name": "prusnak",
+      "uri": "https://github.com/prusnak",
+      "role": "Developer"
+    },
+    {
+      "name": "callebtc",
+      "uri": "https://github.com/callebtc",
+      "role": "Developer"
+    },
+    {
+      "name": "Liongrass",
+      "uri": "https://github.com/Liongrass",
+      "role": "Developer"
+    },
+    {
+      "name": "supiiik",
+      "uri": "https://github.com/supiiik",
+      "role": "Developer"
+    },
+    {
+      "name": "Jakub-Dv",
+      "uri": "https://github.com/Jakub-Dv",
+      "role": "Developer"
+    }
+  ],
+  "license": "MIT",
+  "wasm": {
+    "module": "wasm/withdrawlinks.wasm",
+    "wit": "wasm/withdrawlinks.wit",
+    "world": "withdrawlinks",
+    "exports": [
+      {
+        "name": "options",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "links",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "create",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "get-link",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "update",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "remove",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "vouchers",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "status",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "check",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "display",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "offer",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "redeem",
+        "visibility": "public",
+        "sync": true
+      },
+      {
+        "name": "reconcile",
+        "visibility": "event",
+        "sync": true
+      }
+    ]
+  },
+  "ui_routes": [
+    {
+      "path": "/withdrawlinks",
+      "auth": "user",
+      "entrypoint": "ui/index.html"
+    },
+    {
+      "path": "/withdrawlinks/{id}/{key}",
+      "auth": "public",
+      "entrypoint": "ui/index.html",
+      "path_params": {
+        "id": "id",
+        "key": "key"
+      }
+    }
+  ],
+  "api_routes": [
+    {
+      "method": "GET",
+      "path": "/options",
+      "export": "options",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/links",
+      "export": "links",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "POST",
+      "path": "/links",
+      "export": "create",
+      "auth": "user",
+      "response_mode": "http"
+    },
+    {
+      "method": "GET",
+      "path": "/links/{id}",
+      "export": "get-link",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/links/{id}",
+      "export": "update",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/links/{id}",
+      "export": "remove",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/links/{id}/vouchers",
+      "export": "vouchers",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/links/{id}/status",
+      "export": "status",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/links/{id}/reconcile",
+      "export": "check",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/display/{id}/{key}",
+      "export": "display",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id",
+        "key": "key"
+      },
+      "ownerContext": {
+        "table": "links",
+        "idParam": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/lnurl/{id}/{ticket}",
+      "export": "offer",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id",
+        "ticket": "ticket"
+      },
+      "ownerContext": {
+        "table": "links",
+        "idParam": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/callback/{id}/{ticket}",
+      "export": "redeem",
+      "auth": "public",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id",
+        "ticket": "ticket"
+      },
+      "ownerContext": {
+        "table": "links",
+        "idParam": "id"
+      }
+    }
+  ],
+  "permissions": [
+    {
+      "id": "ext.storage.read",
+      "description": "Read links and reserved invoice hashes in the owner partition."
+    },
+    {
+      "id": "ext.storage.write",
+      "description": "Save links, claims and webhook receipts."
+    },
+    {
+      "id": "ext.storage.transaction",
+      "description": "Atomically reserve a voucher and record its payout."
+    },
+    {
+      "id": "wallet.list",
+      "description": "Choose an owned Lightning wallet."
+    },
+    {
+      "id": "wallet.pay_invoice_background",
+      "description": "Pay a validated voucher invoice only within the separate wallet grant."
+    },
+    {
+      "id": "wallet.payments.refresh",
+      "description": "Reconcile identified withdrawals without sending again."
+    },
+    {
+      "id": "scheduler.user",
+      "description": "Check pending withdrawals once per minute.",
+      "policies": [
+        {
+          "handler": "reconcile",
+          "cron_expression": "* * * * *",
+          "timezone": "UTC",
+          "max_jobs_per_user": 1
+        }
+      ]
+    },
+    {
+      "id": "utils.basic",
+      "description": "Decode Lightning invoices, generate challenges and convert fiat limits."
+    },
+    {
+      "id": "http.request",
+      "description": "Send callbacks only to administrator-approved HTTPS origins.",
+      "policies": []
+    }
+  ]
+}
