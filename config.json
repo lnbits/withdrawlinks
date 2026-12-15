@@ -319,7 +319,7 @@
     },
     {
       "id": "http.request",
-      "description": "Send callbacks only to administrator-approved HTTPS origins.",
+      "description": "Send callbacks and fetch voucher artwork only from administrator-approved HTTPS origins.",
       "policies": []
     }
   ]

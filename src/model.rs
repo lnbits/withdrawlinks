@@ -6,6 +6,8 @@ use sha2::Sha256;
 use std::collections::BTreeMap;
 use url::Url;
 
+pub const DEFAULT_VOUCHER: &str = "/static/images/default_voucher.png";
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Terms {
     pub title: String,
@@ -81,7 +83,11 @@ impl Terms {
             return Err("Unsupported currency");
         }
         self.units()?;
-        for address in [&self.webhook_url, &self.custom_url].into_iter().flatten() {
+        for address in self.webhook_url.iter().chain(
+            self.custom_url
+                .iter()
+                .filter(|url| url.as_str() != DEFAULT_VOUCHER),
+        ) {
             let url = Url::parse(address).map_err(|_| "Invalid URL")?;
             if url.scheme() != "https"
                 || !url.username().is_empty()

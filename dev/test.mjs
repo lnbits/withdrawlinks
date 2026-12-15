@@ -59,6 +59,15 @@ const pub=async url=>{
 const display=await pub(first.share.replace('/ext/withdrawlinks/','/api/v1/ext/withdrawlinks/display/'))
 assert.deepEqual(Object.keys(display).sort(),['lnurl','lnurl_url'])
 assert.equal(display.lnurl,first.lnurl)
+const artwork=await call('/links','POST',{...data,uses:3,title:'Three designs',custom_url:'https://hooks.example.org/design'})
+assert.equal(artwork.use_custom,true)
+assert.ok(!artwork.custom_url)
+const preview='/links/'+artwork.id+'/vouchers?artwork=1'
+await denied(preview,'GET',undefined,visitor)
+const custom=await call(preview)
+assert.equal(custom.vouchers.length,3)
+assert.equal(custom.artwork,'data:image/png;base64,'+readFileSync('static/assets/default_voucher.png').toString('base64'))
+await call('/links/'+artwork.id,'DELETE')
 const original=Boolean(process.env.PYTHON_SOURCE)
 if(original)await http('/withdraw/api/v1/links','POST',data,null,admin.adminkey)
 const browser=await chromium.launch()
@@ -66,7 +75,7 @@ try{
  for(const [width,height] of [[1440,960],[390,844]]){
   for(const dark of [false,true]){
    for(const legacy of original?[true,false]:[false]){
-    const context=await browser.newContext({viewport:{width,height},timezoneId:'UTC'})
+    const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:2,timezoneId:'UTC'})
     await context.addCookies([{name:'cookie_access_token',value:owner,url:base},{name:'is_lnbits_user_authorized',value:'true',url:base}])
     const page=await context.newPage()
     page.setDefaultTimeout(15000)
@@ -94,6 +103,20 @@ try{
      await ui.locator('button').filter({hasText:'print'}).first().click()
      await page.getByText('Print QR labels (2)?',{exact:true}).waitFor()
      await page.getByRole('button',{name:'Cancel'}).click()
+     await ui.getByText('Preview vouchers',{exact:true}).click()
+     await ui.locator('.voucher-design img').first().evaluate(async img=>img.decode())
+     await page.waitForTimeout(300)
+     assert.equal(await ui.locator('.design-code').count(),2)
+     if(width===1440 && !dark){
+       const design=ui.locator('.voucher-design').first()
+       const image=await design.screenshot()
+       const box=await design.locator('canvas').boundingBox()
+       assert.ok(box.width>=143 && box.width<=146,'Fit QR to the artwork cutout')
+       const decoded=await reader.readBarcodesFromImageFile(new Blob([image],{type:'image/png'}))
+       assert.ok(decoded.some(r=>r.text===vouchers[0].lnurl),'Artwork overlay must decode')
+       console.log('Verified overlaid voucher QR and approved raster bytes')
+     }
+     await ui.getByText('Close preview',{exact:true}).click()
      await page.goto(first.share+'?dark='+dark)
      await ui.locator('.voucher-qr').first().waitFor()
      assert.equal(await ui.locator('input[readonly]').first().inputValue(),first.lnurl)

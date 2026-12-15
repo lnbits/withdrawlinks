@@ -334,7 +334,7 @@
           v-model="formDialog.data.custom_url"
           type="text"
           label="Custom design .png (optional)"
-          hint="The installed print bridge supports QR labels only. Artwork cannot be printed."
+          hint="Leave blank for the LNbits design. Preview supports approved PNG or JPEG images. Printing uses plain QR labels."
         ></q-input>
         <q-list>
           <q-item tag="label" class="rounded-borders">
@@ -489,7 +489,7 @@
           v-model="simpleformDialog.data.custom_url"
           type="text"
           label="Custom design .png (optional)"
-          hint="The installed print bridge supports QR labels only. Artwork cannot be printed."
+          hint="Leave blank for the LNbits design. Preview supports approved PNG or JPEG images. Printing uses plain QR labels."
         ></q-input>
 
         <div class="row q-mt-lg">
@@ -570,7 +570,31 @@
           @click="printVouchers(qrCodeDialog.data)"
           ><q-tooltip>Print</q-tooltip></q-btn
         >
+        <q-btn flat label="Preview vouchers" @click="previewVouchers(qrCodeDialog.data)" />
         <q-btn v-if="qrCodeDialog.data.pending" label="Reconcile" @click="reconcile" /><q-btn v-close-popup flat color="grey" class="q-ml-auto">Close</q-btn>
+      </div>
+    </q-card>
+  </q-dialog>
+  <q-dialog v-model="preview.show" @hide="preview.items = []; preview.artwork = null">
+    <q-card class="artwork-preview q-pa-md">
+      <q-card-section class="q-pa-none row items-center q-gutter-sm">
+        <span class="text-h6">Voucher preview</span>
+        <q-space/>
+        <q-btn flat v-close-popup label="Close preview"/>
+      </q-card-section>
+      <p>Keep these codes private. The LNbits print dialog supports plain QR labels only.</p>
+      <div class="row items-center q-gutter-sm q-mb-md">
+        <q-pagination v-if="preview.items.length > 2" v-model="preview.page" :max="Math.ceil(preview.items.length/2)" :max-pages="4" direction-links/>
+        <q-btn color="primary" label="Print plain labels" @click="printVouchers(qrCodeDialog.data,true)"/>
+      </div>
+      <div class="scroll">
+        <div class="voucher-design" v-for="item in preview.items.slice((preview.page-1)*2,preview.page*2)" :key="item.lnurl">
+          <img :src="preview.artwork" alt="Voucher artwork"/>
+          <span class="design-amount">{{preview.amount}}<br/>
+            <small v-if="preview.expiry">Valid until {{preview.expiry}}</small>
+          </span>
+          <qrcode-vue class="design-code" :value="item.lnurl" :size="360" level="M" :margin="4"/>
+        </div>
       </div>
     </q-card>
   </q-dialog>

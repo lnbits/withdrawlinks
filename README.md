@@ -14,7 +14,7 @@ Build the package below. In an isolated LNbits instance use a development WASM m
 - Wallet listing selects an owned wallet. Background payment requires a separate per-wallet grant with an external destination policy and a per-payment cap. Choose a cap that covers the expected fiat value.
 - Utilities validate BOLT11 amounts, generate a random secret and convert fiat to sats. Fiat amounts use at most two decimal places. The rate is checked again on redemption.
 - User scheduling and payment refresh reconcile pending payouts with a returned outgoing checking ID. Uncertain submissions without directional evidence remain reserved for investigation. Never submit another payment based only on a timeout.
-- HTTP access starts with no allowed origins. The administrator must explicitly approve the exact public HTTPS webhook origin. Webhook headers and body are write-only. The recipient receives the invoice, hash, link ID and configured body. Check the owner-only status route for delivery results.
+- HTTP access starts with no allowed origins. The administrator must explicitly approve the exact public HTTPS webhook and remote artwork origins. Webhook headers and body are write-only. The recipient receives the invoice, hash, link ID and configured body. Check the owner-only status route for delivery results.
 
 The management API starts at `/api/v1/ext/withdrawlinks/links` and uses an account session. Include the server origin on creation and the latest revision on update. Existing Python URL paths and API keys are not interchangeable. The LNURL endpoint advertises amounts in msat. A successful callback invalidates its challenge.
 
@@ -35,7 +35,7 @@ Set PYTHON_SOURCE to an isolated clone of the original project for paired Playwr
 
 ## Known limitations and release
 
-- The parent prints up to 50 QR labels at once. It discards custom image and HTML fields. Custom voucher artwork is blocked. Run `node --test dev/print.test.cjs` to reproduce. The bridge exports CSV after confirmation. A legacy direct attachment response needs headers and a media type outside the host allowlist.
+- The parent prints up to 50 QR labels at once. It discards custom image and HTML fields. Open **Preview vouchers** to check two vouchers per sheet with the bundled LNbits artwork or an explicitly approved JPEG or PNG. The host retrieves a remote design without voucher codes or webhook headers. Custom printing remains blocked. Only **Print plain labels** sends the codes to the parent after confirmation. Run `node --test dev/print.test.cjs` to reproduce. The bridge exports CSV after confirmation. A legacy direct attachment response needs headers and a media type outside the host allowlist.
 - NFC writing depends on browser access to Web NFC in the sandbox. Physical tags and printers are unverified. No real payment backend or live webhook is used.
 - Keep this build local until parity is resolved. After all checks, comparison and main CI pass, tag that commit v0.1.0. The tag workflow verifies the ZIP, passes the same artifact with SHA256SUMS to the release job, and publishes both. Verify anonymous downloads and wait for a compatible numbered core before registration.
 

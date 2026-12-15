@@ -50,7 +50,25 @@ pub fn delete_link(v: Value) -> Result {
 pub fn vouchers(v: Value) -> Result {
     let l = link(&v, None)?;
     l.active(now())?;
-    Ok(json!({"vouchers":l.slots.iter().map(|s|l.code(*s)).collect::<Result<Vec<_>>>()?}))
+    let mut result =
+        json!({"vouchers":l.slots.iter().map(|s|l.code(*s)).collect::<Result<Vec<_>>>()?});
+    if v["artwork"] == "1" {
+        result["artwork"] = json!(match l.terms.custom_url.as_deref() {
+            None | Some(DEFAULT_VOUCHER) =>
+                "/ext-assets/withdrawlinks/assets/default_voucher.png".to_owned(),
+            Some(url) => {
+                let image = wit::http_request(&wit::HttpRequestOptions {
+                    method: "GET".into(),
+                    url: url.into(),
+                    headers: vec![],
+                    body: None,
+                    response_encoding: Some("base64".into()),
+                });
+                artwork(image.status_code, &image.body)?
+            }
+        });
+    }
+    Ok(result)
 }
 pub fn display(v: Value) -> Result {
     let l = link(&v, None)?;
@@ -209,6 +227,7 @@ fn finish(mut a: Attempt, success: bool, pending: bool, status: Option<&str>) ->
             url: url.clone(),
             headers,
             body: Some(body.to_string()),
+            response_encoding: None,
         });
         a.webhook = Some(
             if (200..300).contains(&response.status_code) {
@@ -348,4 +367,27 @@ fn number(v: &Value, key: &str, default: u32) -> Result<u32> {
             .parse()
             .map_err(|_| "Invalid pagination"),
     }
+}
+
+fn artwork(status: u16, data: &str) -> Result<String> {
+    if status != 200 || data.len() > 400_000 {
+        return Err("Use a smaller approved voucher design");
+    }
+    let kind = if data.starts_with("iVBORw0KGgo") {
+        "png"
+    } else if data.starts_with("/9j/") {
+        "jpeg"
+    } else {
+        return Err("Voucher designs require PNG or JPEG artwork");
+    };
+    Ok(format!("data:image/{kind};base64,{data}"))
+}
+
+#[test]
+fn accepts_only_bounded_raster_artwork() {
+    assert!(artwork(200, "iVBORw0KGgo=").is_ok());
+    assert!(artwork(200, "/9j/").is_ok());
+    assert!(artwork(500, "/9j/").is_err());
+    assert!(artwork(200, "PHN2Zz4=").is_err());
+    assert!(artwork(200, &"/9j/".repeat(100001)).is_err());
 }

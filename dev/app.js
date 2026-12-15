@@ -1,5 +1,5 @@
 const mapWithdrawLink = function (obj) {
-  obj._data = {...obj}
+  obj._data = {...obj,keepDesign:obj.use_custom}
   obj.uses_left = obj.uses - obj.used
 
   obj.expires_at = obj.expiry_seconds
@@ -38,7 +38,7 @@ const common={
 }
 const admin={mixins:[common], render:adminView,
   data() {
-    return {wallets:[], loading:true, saving:false,
+    return {preview:{show:false,page:1,items:[]},wallets:[], loading:true, saving:false,
       checker: null,
       withdrawLinks: [],
       currencyOptions: [],
@@ -205,7 +205,8 @@ const admin={mixins:[common], render:adminView,
      wait_time:d.wait_time*({minutes:60,hours:3600}[dialog.secondMultiplier]||1),
      expiry_seconds:Math.round((d.expiry_amount||0)*({weeks:604800,months:2592000}[dialog.expiryMultiplier]||86400)),
      is_unique:!!d.is_unique,enabled:!!d.enabled,revision:d.revision,
-     custom_url:d.use_custom&&d.custom_url||null,keep_custom:!!(d.use_custom&&!d.custom_url&&d.id)}
+     custom_url:d.use_custom?(d.custom_url||(!d.keepDesign?'/static/images/default_voucher.png':null)):null,
+     keep_custom:!!(d.use_custom&&!d.custom_url&&d.keepDesign&&d.id)}
     if(d.has_webhook){
      if(!d.webhook_url&&d.id&&!d.webhook_headers&&!d.webhook_body)terms.keep_webhook=true
      else if(!d.webhook_url)throw new Error('Provide an approved HTTPS webhook URL.')
@@ -234,6 +235,7 @@ const admin={mixins:[common], render:adminView,
    if(this.qrCodeDialog.data!==prev)return
    this.lnurl=d.lnurl||''
    this.qrCodeDialog.data=d
+   if(prev.revision!==d.revision && this.preview.show)this.preview.show=false
    if(prev.used!==d.used)await this.getWithdrawLinks()
   },
   async reconcile(){await call('/links/'+this.qrCodeDialog.data.id+'/reconcile','POST',{});await this.refreshQr()},
@@ -256,8 +258,13 @@ const admin={mixins:[common], render:adminView,
    const {vouchers}=await call('/links/'+row.id+'/vouchers')
    await request({action:'ui.download_csv',filename:'withdraw-links-'+row.id+'.csv',columns:['LNURL'],rows:vouchers.map(v=>[v.lnurl])})
   },
-  async printVouchers(row){
-   if(row.use_custom)throw new Error('Artwork is unavailable in this print bridge. Disable custom design to print QR labels.')
+  async previewVouchers(row){
+   const data=await call('/links/'+row.id+'/vouchers?artwork=1')
+   this.preview={show:true,page:1,items:data.vouchers,artwork:data.artwork,
+     amount:row.max_withdrawable+' '+(row.currency||'sats'),expiry:row.expires_at?.slice(0,10)}
+  },
+  async printVouchers(row,labelsOnly=false){
+   if(row.use_custom&&!labelsOnly)return this.previewVouchers(row)
    const {vouchers}=await call('/links/'+row.id+'/vouchers')
    const caption=row.max_withdrawable+' '+(row.currency||'sat')+(row.expires_at?' · Valid until '+row.expires_at.slice(0,10):'')
    for(let i=0;i<vouchers.length;i+=50){

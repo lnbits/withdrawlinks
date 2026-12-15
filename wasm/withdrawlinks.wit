@@ -1,8 +1,8 @@
 package lnbits:extension;
 
 interface host {
-  record http-request-options { method: string, url: string, headers: list<tuple<string,string>>, body: option<string> }
-  record http-response-data { status-code: u16 }
+  record http-request-options { method: string, url: string, headers: list<tuple<string,string>>, body: option<string>, response-encoding: option<string> }
+  record http-response-data { status-code: u16, body: string }
   http-request: func(request: http-request-options) -> http-response-data;
   record transaction { tx-id: string }
   record outcome { ok: bool }

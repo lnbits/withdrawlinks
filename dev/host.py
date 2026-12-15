@@ -184,6 +184,12 @@ async def test_server(data):
                     pass
                 @asynccontextmanager
                 async def stream(self, method, url, *, headers, content):
+                    if method == "GET":
+                        assert url == "https://hooks.example.org/design"
+                        assert not headers and content in (None, b"")
+                        image = (ROOT / "static/assets/default_voucher.png").read_bytes()
+                        yield httpx.Response(200, content=image)
+                        return
                     assert url == "https://hooks.example.org/paid" and method == "POST"
                     sent = json.loads(content)
                     assert sent["body"] == {"event": "voucher"}
