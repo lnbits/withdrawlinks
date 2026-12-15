@@ -2,14 +2,19 @@
 
 A Rust WASM migration of **[LNbits Withdraw](https://github.com/lnbits/withdraw/tree/143c034089d8177162a83f6e3a45af14665fac6f)**. The original MIT license, contributor credits, forms and icon are retained.
 
-**Unreleased development build.** Requires [LNbits dev e3a66e8](https://github.com/lnbits/lnbits/commit/e3a66e8035a8708cae1614312dadfe57cd26d21e). The project version string is 1.7.1, but the tagged 1.7.1 host lacks storage transactions and payment refresh. Fresh installations only. No Python data import.
+**Unreleased development build.** Requires [LNbits dev a77b1dc](https://github.com/lnbits/lnbits/commit/a77b1dcedbff4c97b641d0af1b3d13457e35d28a). The tagged 1.7.1 host lacks storage transactions and payment refresh. Printing requires the [HTML print bridge](https://github.com/lnbits/lnbits/pull/4451). Fresh installations only. No Python data import.
 
 Choose Quick vouchers for fixed denominations or Advanced withdraw links for a range, currency, cooldown, expiry, webhooks and unique codes. Each link belongs to an owned Lightning wallet. Each voucher grants spending authority to its holder. Keep QR codes, share links and downloaded CSVs private. The public display link rotates through the remaining codes for a unique series. A single unique voucher does not disclose the display credential.
 
 ## Missing features
 
-- **Printing voucher artwork.** **Preview vouchers** shows two vouchers per sheet with bundled artwork or an approved JPEG or PNG. The LNbits print dialog strips HTML and images. Use **Print plain labels** to confirm printing QR codes in batches of up to 50. The preview fetches remote artwork without sending voucher codes or webhook headers. Run `node --test dev/print.test.cjs` to check the label batches.
 - **Direct CSV downloads.** The host disallows the headers and media type used by the original attachment endpoint. Export the CSV from the dashboard and confirm the download in LNbits.
+
+## Printing vouchers
+
+Choose **Preview vouchers** to check the bundled artwork or your approved JPEG or PNG design. **Print vouchers** includes the artwork, amount, expiry when present and the QR code. **Print plain labels** sends only the title, QR and amount or expiry. Each code can authorize a withdrawal. Keep printouts private.
+
+LNbits asks you to confirm each batch. Artwork prints up to two vouchers per A4 sheet. A plain batch holds up to 50 QR codes. The extension sends smaller batches when necessary to stay within the 1 MiB HTML limit. Cancelling a confirmation stops the remaining batches. The host retrieves approved artwork without voucher codes or webhook headers. Printing uses embedded images with no network access.
 
 ## Setup
 
@@ -41,7 +46,7 @@ Set PYTHON_SOURCE to an isolated clone of the original project for paired Playwr
 ## Known limitations and release
 
 - NFC writing depends on browser access to Web NFC in the sandbox. Physical tags and printers are unverified. No real payment backend or live webhook is used.
-- Release is on hold until these gaps are resolved. After all checks, comparison and main CI pass, tag that commit v0.1.0. The tag workflow verifies the ZIP, passes the same artifact with SHA256SUMS to the release job, and publishes both. Verify anonymous downloads and wait for a compatible numbered core before registration.
+- Release is on hold until direct CSV attachment compatibility is resolved. After all checks, comparison and main CI pass, tag that commit v0.1.0. The tag workflow verifies the ZIP, passes the same artifact with SHA256SUMS to the release job, and publishes both. Verify anonymous downloads and wait for a compatible numbered core before registration.
 
 ## Synthetic test captures
 

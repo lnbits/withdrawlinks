@@ -1,4 +1,4 @@
-import {verifyPrintBatches} from './print-batches.mjs'
+import {capturePrint, verifyPrintBatches} from './print-batches.mjs'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -103,7 +103,7 @@ try{
      await ui.locator('button').filter({hasText:'visibility'}).first().click()
      await ui.locator('.voucher-qr').first().waitFor()
      await ui.locator('button').filter({hasText:'print'}).first().click()
-     await page.getByText('Print QR labels (2)?',{exact:true}).waitFor()
+     await page.getByText('Print document?',{exact:true}).waitFor()
      await page.getByRole('button',{name:'Cancel'}).click()
      await ui.getByText('Preview vouchers',{exact:true}).click()
      await ui.locator('.voucher-design img').first().evaluate(async img=>img.decode())
@@ -116,7 +116,29 @@ try{
        assert.ok(box.width>=143 && box.width<=146,'Fit QR to the artwork cutout')
        const decoded=await reader.readBarcodesFromImageFile(new Blob([image],{type:'image/png'}))
        assert.ok(decoded.some(r=>r.text===vouchers[0].lnurl),'Artwork overlay must decode')
-       console.log('Verified overlaid voucher QR and approved raster bytes')
+       await capturePrint(page)
+       await ui.getByRole('button',{name:'Print vouchers',exact:true}).click()
+       await page.getByText('Print document?',{exact:true}).waitFor()
+       await page.getByRole('button',{name:'OK',exact:true}).last().click()
+       await page.waitForFunction(()=>window.printBatches.length===1)
+       const sheet=await context.newPage()
+       await sheet.setViewportSize({width:794,height:1123})
+       await sheet.setContent(await page.evaluate(()=>window.printBatches[0]))
+       const cards=sheet.locator('body > div > div')
+       assert.equal(await cards.count(),2)
+       assert.equal(await sheet.locator('img').count(),4)
+       for(let i=0;i<2;i++){
+         const card=cards.nth(i)
+         assert.equal(await card.locator('img').first().getAttribute('src'),custom.artwork)
+         assert.ok((await card.textContent()).includes('25 sats'))
+         const box=await card.boundingBox()
+         assert.ok(box.y+box.height<=1123,'Artwork must fit the A4 sheet')
+         const printed=await card.screenshot()
+         const codes=await reader.readBarcodesFromImageFile(new Blob([printed],{type:'image/png'}))
+         assert.ok(codes.some(r=>r.text===vouchers[i].lnurl),'Printed QR must match issued voucher')
+       }
+       await sheet.close()
+       console.log('Verified approved raster, preview and both parent-printed artwork QR codes')
      }
      await ui.getByText('Close preview',{exact:true}).click()
      await page.goto(first.share+'?dark='+dark)

@@ -11,5 +11,7 @@ for (const name of ['admin', 'public']) {
   })
   source += 'const ' + name + 'View = (()=>{\n' + code + '\n})()\n'
 }
-source += read('dev/app.js')
+const artwork = readFileSync('static/assets/default_voucher.png').toString('base64')
+source += "const bundledVoucher = 'data:image/png;base64," + artwork + "'\n"
+source += read('dev/print.js') + '\n' + read('dev/app.js')
 writeFileSync('static/app.js', source.replace(/[ \t]+$/gm, ''))

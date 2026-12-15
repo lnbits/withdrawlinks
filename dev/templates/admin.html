@@ -582,10 +582,11 @@
         <q-space/>
         <q-btn flat v-close-popup label="Close preview"/>
       </q-card-section>
-      <p>Keep these codes private. The LNbits print dialog supports plain QR labels only.</p>
+      <p>Keep these codes private. Confirm each sheet in the LNbits print dialog.</p>
       <div class="row items-center q-gutter-sm q-mb-md">
         <q-pagination v-if="preview.items.length > 2" v-model="preview.page" :max="Math.ceil(preview.items.length/2)" :max-pages="4" direction-links/>
-        <q-btn color="primary" label="Print plain labels" @click="printVouchers(qrCodeDialog.data,true)"/>
+        <q-btn color="primary" label="Print vouchers" @click="printArtwork"/>
+        <q-btn outline label="Print plain labels" @click="printVouchers(qrCodeDialog.data,true)"/>
       </div>
       <div class="scroll">
         <div class="voucher-design" v-for="item in preview.items.slice((preview.page-1)*2,preview.page*2)" :key="item.lnurl">

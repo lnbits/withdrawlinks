@@ -266,11 +266,13 @@ const admin={mixins:[common], render:adminView,
   async printVouchers(row,labelsOnly=false){
    if(row.use_custom&&!labelsOnly)return this.previewVouchers(row)
    const {vouchers}=await call('/links/'+row.id+'/vouchers')
-   const caption=row.max_withdrawable+' '+(row.currency||'sat')+(row.expires_at?' · Valid until '+row.expires_at.slice(0,10):'')
-   for(let i=0;i<vouchers.length;i+=50){
-    const labels=vouchers.slice(i,i+50).map(v=>({title:row.title,qr:v.lnurl,caption}))
-    if ((await request({action:'ui.print_document',title:row.title,labels})).cancelled) break
-   }
+   await printBatch(row,vouchers)
+  },
+  async printArtwork(){
+   const row=this.qrCodeDialog.data
+   const preview=this.preview
+   if(!preview.show || !preview.items.length || !preview.artwork)return
+   await printBatch(row,preview.items,preview.artwork)
   }
  }
 }
