@@ -51,6 +51,14 @@ assert.equal((await call('/links','GET',undefined,visitor)).total,0)
 const vouchers=(await call(path+'/vouchers')).vouchers
 assert.equal(vouchers.length,2)
 assert.notEqual(vouchers[0].lnurl,vouchers[1].lnurl)
+const csvPath=path+'/vouchers.csv'
+await denied(csvPath,'GET',undefined,visitor)
+const csv=await fetch(base+endpoint+csvPath,{headers:{Authorization:'Bearer '+owner}})
+assert.equal(csv.status,200)
+assert.match(csv.headers.get('content-disposition'),/^attachment; filename="withdraw-links\.csv"$/)
+assert.match(csv.headers.get('content-type'),/^text\/csv/)
+assert.equal(csv.headers.get('cache-control'),'private, no-store')
+assert.equal(await csv.text(),['LNURL',...vouchers.map(v=>v.lnurl)].join('\r\n'))
 const pub=async url=>{
  assert.equal(new URL(url).origin,base)
  const response=await fetch(url)
@@ -177,6 +185,27 @@ await call(path,'PUT',{...data,revision:next.revision,enabled:false})
 assert.equal((await pub(next.lnurl_url)).status,'ERROR')
 await call(path,'DELETE')
 assert.equal((await call('/links')).total,0)
+// A rejected payment must release the voucher but burn its invoice hash.
+const over=await call('/links','POST',{...data,min_withdrawable:501,max_withdrawable:501})
+const overPath='/links/'+over.id
+const deniedInvoice=await invoice(501)
+assert.equal((await redeem(await pub(over.lnurl_url),deniedInvoice)).status,'ERROR')
+assert.equal((await call(overPath)).pending,false)
+assert.equal((await call(overPath)).used,0)
+assert.equal((await call(overPath+'/status')).data[0].state,'failed')
+assert.equal((await redeem(await pub(over.lnurl_url),deniedInvoice)).status,'ERROR')
+await call(overPath,'DELETE')
+// Lose the host reply only after FakeWallet pays. Never send this payment twice.
+const lost=await call('/links','POST',{...data,title:'Lost reply fixture'})
+const lostPath='/links/'+lost.id
+assert.equal((await redeem(await pub(lost.lnurl_url),await invoice(25))).status,'ERROR')
+if ((await call(lostPath)).pending) {
+  await call(lostPath+'/reconcile','POST',{})
+}
+assert.equal((await call(lostPath)).used,1)
+assert.equal((await call(lostPath+'/status')).data[0].state,'paid')
+await denied(lostPath+'/reconcile','POST',{},owner)
+await call(lostPath,'DELETE')
 const fiat=await call('/links','POST',{...data,currency:'USD',min_withdrawable:0.01,max_withdrawable:0.02})
 const rate=await pub(fiat.lnurl_url)
 assert.deepEqual([rate.minWithdrawable,rate.maxWithdrawable],[10000,20000])

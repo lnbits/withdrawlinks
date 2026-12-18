@@ -11,6 +11,14 @@ interface host {
   storage-rollback-transaction: func(request: transaction) -> outcome;
   record refresh-payment-request { wallet-id: string, checking-id: string }
   record refresh-payment-response { checking-id: string, payment-hash: string, status: string, amount-msat: u64, fee-msat: u64, pending: bool, success: bool }
+  record history-request {
+    wallet-id: string, direction: string, tag: string, %from: u64, limit: u32, cursor: option<string>
+  }
+  record history-item {
+    payment-hash: string, amount-msat: s64, memo: option<string>, tag: option<string>, status: string
+  }
+  record history-response { items: list<history-item>, next-cursor: option<string> }
+  list-payments: func(request: history-request) -> history-response;
   record pay-invoice-request {
     wallet-id: string, payment-request: string, max-sat: option<u64>,
     description: string, extra: list<tuple<string,string>>
@@ -92,6 +100,7 @@ world withdrawlinks {
   export update: func(input: string) -> string;
   export delete-link: func(input: string) -> string;
   export vouchers: func(input: string) -> string;
+  export download-vouchers: func(input: string) -> string;
   export status: func(input: string) -> string;
   export check: func(input: string) -> string;
   export display: func(input: string) -> string;

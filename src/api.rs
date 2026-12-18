@@ -70,6 +70,20 @@ pub fn vouchers(v: Value) -> Result {
     }
     Ok(result)
 }
+pub fn download_vouchers(v: Value) -> Result {
+    let l = link(&v, None)?;
+    l.active(now())?;
+    let mut body = String::from("LNURL");
+    for slot in &l.slots {
+        // code() always emits uppercase Bech32. No free-form user data enters the CSV.
+        body.push_str("\r\n");
+        body.push_str(field(&l.code(*slot)?, "lnurl")?);
+    }
+    Ok(
+        json!({"status":200,"download":{"filename":"withdraw-links.csv",
+        "content_type":"text/csv","encoding":"utf-8"},"body":body}),
+    )
+}
 pub fn display(v: Value) -> Result {
     let l = link(&v, None)?;
     if field(&v, "key")? != l.share() {
@@ -121,6 +135,13 @@ pub fn redeem(v: Value) -> Result {
     if inv.expires_at.unwrap_or_default() <= now() {
         return Err("Expired invoice");
     }
+    // A wallet may already contain the supplied hash. Bind any later history
+    // lookup to this exact submission, not merely to a caller-supplied invoice.
+    let reference = wit::random_id(&wit::RandomIdRequest {
+        prefix: "wl".into(),
+    })
+    .id;
+    let memo = format!("{} [{reference}]", snapshot.terms.title);
     let mut a = Attempt {
         link: snapshot.id.clone(),
         hash: inv.payment_hash.ok_or("Missing payment hash")?,
@@ -129,6 +150,8 @@ pub fn redeem(v: Value) -> Result {
         amount: inv.amount_msat.ok_or("Missing amount")?,
         state: "reserved".into(),
         checking: None,
+        payout_memo: Some(memo.clone()),
+        started: now(),
         webhook: None,
     };
     let bounds = limits(&snapshot)?;
@@ -154,9 +177,13 @@ pub fn redeem(v: Value) -> Result {
         wallet_id: snapshot.terms.wallet,
         payment_request: pr.into(),
         max_sat: Some(bounds.1 / 1000),
-        description: snapshot.terms.title,
+        description: memo,
         extra: vec![("withdrawal_link_id".into(), a.link.clone())],
     });
+    if grant_denied(&result) {
+        // Keep this invoice hash burned but release its slot for a new invoice.
+        return finish(a, false, false, Some("failed"));
+    }
     if !result.ok || result.payment_hash.as_ref() != Some(&a.hash) || result.amount_msat != a.amount
     {
         return Err("Unconfirmed payment. The voucher is reserved for review");
@@ -172,9 +199,27 @@ pub fn check(v: Value) -> Result {
     let row: Value = get("attempts", hash)?;
     refresh(&l, decode(&row)?)
 }
+// Rotate the checked page each minute. A permanently ambiguous reservation
+// must not prevent later attempts on unrelated links from being reconciled.
+fn batch(state: &str, limit: u32) -> Result<Vec<Attempt>> {
+    let filters = json!({"state":state});
+    let (first, total) = page::<Attempt>("attempts", filters.clone(), 0, limit)?;
+    if total <= u64::from(limit) {
+        return Ok(first);
+    }
+    let index = (now() / 60) % total.div_ceil(u64::from(limit));
+    if index == 0 {
+        return Ok(first);
+    }
+    let offset = u32::try_from(index * u64::from(limit)).map_err(|_| "Too many payouts")?;
+    Ok(page::<Attempt>("attempts", filters, offset, limit)?.0)
+}
+
 pub fn reconcile(_: Value) -> Result {
-    let (attempts, _) = page::<Attempt>("attempts", json!({"state":"pending"}), 0, 8)?;
-    for a in attempts {
+    let attempts = batch("pending", 8)?;
+    // Bound the extra history work so ordinary pending payments retain priority.
+    let reserved = batch("reserved", 2)?;
+    for a in attempts.into_iter().chain(reserved) {
         let l = link(&json!({"id":a.link}), None)?;
         let _ = refresh(&l, a);
     }
@@ -185,19 +230,84 @@ fn refresh(l: &Link, a: Attempt) -> Result {
     if l.pending.as_ref() != Some(&a.hash) || l.id != a.link {
         return Err("Unrelated attempt");
     }
-    let check = a
-        .checking
+    if let Some(check) = &a.checking {
+        let p = wit::refresh_payment(&wit::RefreshPaymentRequest {
+            wallet_id: l.terms.wallet.clone(),
+            checking_id: check.clone(),
+        });
+        if &p.checking_id != check || p.payment_hash != a.hash || p.amount_msat != a.amount {
+            return Err("Payment identity mismatch");
+        }
+        return finish(a, p.success, p.pending, Some(&p.status));
+    }
+    recover_by_hash(l, a)
+}
+
+// Only a matching tagged outgoing payment proves dispatch. Refresh returns
+// an unsigned amount and may find an incoming invoice with the same hash.
+fn history(l: &Link, a: &Attempt) -> Result<String> {
+    let memo = a
+        .payout_memo
         .as_deref()
-        .ok_or("Unknown outgoing ID. Manual review required")?;
+        .ok_or("Missing payout reference. Manual review required")?;
+    let mut cursor = None;
+    for _ in 0..4 {
+        let page = wit::list_payments(&wit::HistoryRequest {
+            wallet_id: l.terms.wallet.clone(),
+            direction: "outgoing".into(),
+            from: a.started,
+            tag: "withdrawlinks".into(),
+            limit: 100,
+            cursor,
+        });
+        if let Some(row) = page
+            .items
+            .iter()
+            .find(|row| matches_payout(row, &a.hash, a.amount, memo))
+        {
+            return Ok(row.status.clone());
+        }
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    Err("No matching outgoing payment. Manual review required")
+}
+
+fn matches_payout(row: &wit::HistoryItem, hash: &str, amount: u64, memo: &str) -> bool {
+    row.payment_hash == hash
+        && row.amount_msat < 0
+        && row.amount_msat.unsigned_abs() == amount
+        && row.tag.as_deref() == Some("withdrawlinks")
+        && row.memo.as_deref() == Some(memo)
+}
+
+fn recover_by_hash(l: &Link, mut a: Attempt) -> Result {
+    let state = history(l, &a)?;
     let p = wit::refresh_payment(&wit::RefreshPaymentRequest {
         wallet_id: l.terms.wallet.clone(),
-        checking_id: check.into(),
+        checking_id: a.hash.clone(),
     });
-    if p.checking_id != check || p.payment_hash != a.hash || p.amount_msat != a.amount {
+    let settled = if state == "pending" {
+        history(l, &a)?
+    } else {
+        state
+    };
+    if p.checking_id.is_empty()
+        || p.payment_hash != a.hash
+        || p.amount_msat != a.amount
+        || p.status != settled
+    {
         return Err("Payment identity mismatch");
     }
-    finish(a, p.success, p.pending, Some(&p.status))
+    // Never adopt the lookup's checking ID for a subsequent blind retry.
+    if !p.pending {
+        a.checking = Some(p.checking_id);
+    }
+    finish(a, p.success, p.pending, Some(&settled))
 }
+
 fn finish(mut a: Attempt, success: bool, pending: bool, status: Option<&str>) -> Result {
     a.state = match (success, pending, status) {
         (true, false, Some("success")) => "paid",
@@ -390,4 +500,90 @@ fn accepts_only_bounded_raster_artwork() {
     assert!(artwork(500, "/9j/").is_err());
     assert!(artwork(200, "PHN2Zz4=").is_err());
     assert!(artwork(200, &"/9j/".repeat(100001)).is_err());
+}
+
+// Only explicit pre-dispatch authorization errors are safe to retry. Unknown
+// errors and responses with any evidence of submission remain reserved.
+fn grant_denied(p: &wit::PayResponse) -> bool {
+    !p.ok
+        && !p.pending
+        && !p.success
+        && p.payment_hash.is_none()
+        && p.checking_id.is_none()
+        && p.payment_request.is_none()
+        && p.status.is_none()
+        && p.amount_msat == 0
+        && p.fee_msat == 0
+        && matches!(
+            p.error.as_deref(),
+            Some(
+                "missing background payment grant"
+                    | "missing wallet background grant"
+                    | "background grant disabled"
+                    | "payment exceeds max amount"
+                    | "external destination not allowed"
+                    | "destination wallet is not owned by user"
+                    | "wallet cannot send payments"
+                    | "shared wallet"
+                    | "extension disabled for user"
+                    | "extension access revoked"
+            )
+        )
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_known_grant_denial_without_dispatch_evidence_releases_the_slot() {
+        let mut p = wit::PayResponse {
+            ok: false,
+            pending: false,
+            success: false,
+            checking_id: None,
+            payment_request: None,
+            payment_hash: None,
+            status: None,
+            amount_msat: 0,
+            fee_msat: 0,
+            error: Some("payment exceeds max amount".into()),
+        };
+        assert!(grant_denied(&p));
+        p.pending = true;
+        assert!(!grant_denied(&p));
+        p.pending = false;
+        p.checking_id = Some("id".into());
+        assert!(!grant_denied(&p));
+        p.checking_id = None;
+        p.error = Some("timeout".into());
+        assert!(!grant_denied(&p));
+        p.error = None;
+        assert!(!grant_denied(&p));
+    }
+
+    #[test]
+    fn hash_recovery_requires_exact_tag_reference_direction_and_amount() {
+        let mut row = wit::HistoryItem {
+            tag: Some("withdrawlinks".into()),
+            memo: Some("Voucher [wl_123]".into()),
+            payment_hash: "abc".into(),
+            amount_msat: -25_000,
+            status: "success".into(),
+        };
+        assert!(matches_payout(&row, "abc", 25_000, "Voucher [wl_123]"));
+        assert!(!matches_payout(&row, "abc", 25_000, "Voucher [wl_other]"));
+        assert!(!matches_payout(
+            &row,
+            "different",
+            25_000,
+            "Voucher [wl_123]"
+        ));
+        assert!(!matches_payout(&row, "abc", 26_000, "Voucher [wl_123]"));
+        row.amount_msat = 25_000;
+        assert!(!matches_payout(&row, "abc", 25_000, "Voucher [wl_123]"));
+        row.amount_msat = -25_000;
+        row.tag = Some("other".into());
+        assert!(!matches_payout(&row, "abc", 25_000, "Voucher [wl_123]"));
+    }
 }
