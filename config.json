@@ -4,8 +4,8 @@
   "short_description": "Create LNURL withdrawals with usage limits, expiry and unique vouchers.",
   "tile": "/ext-assets/withdrawlinks/assets/icon.png",
   "version": "0.1.0",
-  "min_lnbits_version": "1.7.1",
-  "warning": "Requires LNbits dev a77b1dcedbff4c97b641d0af1b3d13457e35d28a. Released 1.7.1 lacks atomic extension storage.",
+  "min_lnbits_version": "1.8.0-rc1",
+  "warning": "Requires LNbits dev 8cb59c1d92a57280687e5729b7a15babe443eef2. Released 1.7.1 lacks atomic extension storage.",
   "extension_type": "wasm",
   "contributors": [
     {
@@ -97,6 +97,11 @@
       },
       {
         "name": "vouchers",
+        "visibility": "authenticated",
+        "sync": true
+      },
+      {
+        "name": "download-vouchers",
         "visibility": "authenticated",
         "sync": true
       },
@@ -204,6 +209,16 @@
       "method": "GET",
       "path": "/links/{id}/vouchers",
       "export": "vouchers",
+      "auth": "user",
+      "response_mode": "http",
+      "path_params": {
+        "id": "id"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/links/{id}/vouchers.csv",
+      "export": "download-vouchers",
       "auth": "user",
       "response_mode": "http",
       "path_params": {
@@ -321,6 +336,14 @@
       "id": "http.request",
       "description": "Send callbacks and fetch voucher artwork only from administrator-approved HTTPS origins.",
       "policies": []
+    },
+    {
+      "id": "ext.download",
+      "description": "Download an owned link’s remaining LNURL vouchers as a CSV attachment."
+    },
+    {
+      "id": "wallet.payments.read",
+      "description": "Confirm the direction and reference of lost payout responses before settling vouchers."
     }
   ]
 }

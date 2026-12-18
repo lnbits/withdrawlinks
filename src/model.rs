@@ -50,6 +50,10 @@ pub struct Attempt {
     pub link: String,
     pub slot: u32,
     pub checking: Option<String>,
+    #[serde(default)]
+    pub payout_memo: Option<String>,
+    #[serde(default)]
+    pub started: u64,
     pub state: String,
     pub webhook: Option<String>,
 }
@@ -360,6 +364,8 @@ mod tests {
             hash: "b".repeat(64),
             invoice: "fixture".into(),
             checking: None,
+            payout_memo: None,
+            started: 0,
             state: "reserved".into(),
             amount: 10000,
             webhook: None,

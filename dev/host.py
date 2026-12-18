@@ -197,7 +197,18 @@ async def test_server(data):
                     calls.append(sent["lnurlw"])
                     yield httpx.Response(200, content=b"ok")
 
-            with patch.object(wasm_http, "SafeHttpClient", Receiver):
+            from lnbits.core.services import payments
+
+            original_pay = payments.pay_invoice
+            async def simulate_lost_reply(**kwargs):
+                payment = await original_pay(**kwargs)
+                if kwargs.get("description", "").startswith("Lost reply fixture ["):
+                    raise ValueError("Synthetic lost reply after payment")
+                return payment
+
+            with patch.object(wasm_http, "SafeHttpClient", Receiver), patch.object(
+                payments, "pay_invoice", simulate_lost_reply
+            ):
                 await run_tests(base)
             assert len(calls) == 1
             print("Verified one scoped synthetic webhook for two competing callbacks")
