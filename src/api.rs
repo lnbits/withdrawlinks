@@ -184,11 +184,15 @@ pub fn redeem(v: Value) -> Result {
         // Keep this invoice hash burned but release its slot for a new invoice.
         return finish(a, false, false, Some("failed"));
     }
-    if !result.ok || result.payment_hash.as_ref() != Some(&a.hash) || result.amount_msat != a.amount
+    if !result.ok
+        || result.error.is_some()
+        || result.payment_hash.as_ref() != Some(&a.hash)
+        || result.amount_msat != a.amount
+        || result.checking_id.as_deref().is_none_or(str::is_empty)
     {
         return Err("Unconfirmed payment. The voucher is reserved for review");
     }
-    a.checking = result.checking_id.filter(|s| !s.is_empty());
+    a.checking = result.checking_id;
     a.state = "pending".into();
     put_attempt(&a, None)?;
     finish(a, result.success, result.pending, result.status.as_deref())
@@ -216,10 +220,16 @@ fn batch(state: &str, limit: u32) -> Result<Vec<Attempt>> {
 }
 
 pub fn reconcile(_: Value) -> Result {
-    let attempts = batch("pending", 8)?;
-    // Bound the extra history work so ordinary pending payments retain priority.
-    let reserved = batch("reserved", 2)?;
-    for a in attempts.into_iter().chain(reserved) {
+    // Respect the default 20 wallet calls. A lost reply can require four
+    // history pages on each side of a refresh, in addition to eight known IDs.
+    let mut attempts = batch("pending", 8)?;
+    attempts.extend(batch("reserved", 1)?);
+    // A host error (e.g. a deleted wallet) can trap the whole invocation.
+    let count = attempts.len();
+    if count > 1 {
+        attempts.rotate_left((now() / 60) as usize % count);
+    }
+    for a in attempts {
         let l = link(&json!({"id":a.link}), None)?;
         let _ = refresh(&l, a);
     }
@@ -289,7 +299,7 @@ fn recover_by_hash(l: &Link, mut a: Attempt) -> Result {
         wallet_id: l.terms.wallet.clone(),
         checking_id: a.hash.clone(),
     });
-    let settled = if state == "pending" {
+    let settled = if state == "pending" && !p.pending {
         history(l, &a)?
     } else {
         state
@@ -517,7 +527,8 @@ fn grant_denied(p: &wit::PayResponse) -> bool {
         && matches!(
             p.error.as_deref(),
             Some(
-                "missing background payment grant"
+                "Extension 'withdrawlinks' is missing permission 'wallet.pay_invoice_background'."
+                    | "missing background payment grant"
                     | "missing wallet background grant"
                     | "background grant disabled"
                     | "payment exceeds max amount"
@@ -556,6 +567,13 @@ mod recovery_tests {
         p.checking_id = Some("id".into());
         assert!(!grant_denied(&p));
         p.checking_id = None;
+        p.error = Some(
+            "Extension 'withdrawlinks' is missing permission 'wallet.pay_invoice_background'."
+                .into(),
+        );
+        assert!(grant_denied(&p));
+        p.error = Some("Payment failed: payment exceeds max amount".into());
+        assert!(!grant_denied(&p));
         p.error = Some("timeout".into());
         assert!(!grant_denied(&p));
         p.error = None;
