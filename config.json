@@ -264,6 +264,7 @@
       "method": "GET",
       "path": "/lnurl/{id}/{ticket}",
       "export": "offer",
+      "openapi": "local-lnurl.json",
       "auth": "public",
       "response_mode": "http",
       "path_params": {
@@ -279,6 +280,7 @@
       "method": "GET",
       "path": "/callback/{id}/{ticket}",
       "export": "redeem",
+      "openapi": "local-lnurl.json",
       "auth": "public",
       "response_mode": "http",
       "path_params": {

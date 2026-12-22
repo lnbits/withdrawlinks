@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import sys
@@ -137,6 +138,7 @@ async def test_server(data):
         base = f"http://127.0.0.1:{port}"
         os.environ.update(
             HOST="127.0.0.1", PORT=str(port), LNBITS_BASEURL=base,
+            LNBITS_CALLBACK_URL_RULES=json.dumps([re.escape(base)]),
             LNBITS_BACKEND_WALLET_CLASS="FakeWallet", LNBITS_ADMIN_UI="true", LNBITS_ALLOW_NEW_ACCOUNTS="true",
             LNBITS_DATA_FOLDER=data, LNBITS_DATABASE_URL="", LNBITS_EXTENSIONS_PATH=data,
             LNBITS_WASM_EXTENSIONS_PATH=f"{data}/wasm_extensions",

@@ -163,7 +163,7 @@ try{
   }
  }
 }finally{await browser.close()}
-const offer=await pub(first.lnurl_url)
+const offer=await http('/api/v1/lnurlscan','POST',{lnurl:first.lnurl},null,guest.inkey)
 assert.equal(offer.tag,'withdrawRequest')
 assert.equal(offer.minWithdrawable,25000)
 assert.equal(offer.maxWithdrawable,25000)
@@ -171,10 +171,16 @@ const invoice=async amount=>(await http('/api/v1/payments','POST',{out:false,amo
 const redeem=(offer,pr,k1=offer.k1)=>pub(offer.callback+'?'+new URLSearchParams({k1,pr}))
 assert.equal((await redeem(offer,'bad')).status,'ERROR')
 assert.equal((await redeem(offer,await invoice(26))).status,'ERROR')
-const bolt=await invoice(25)
-assert.equal((await redeem(offer,bolt,'wrong')).status,'ERROR')
-const race=await Promise.all([redeem(offer,bolt),redeem(offer,bolt)])
-assert.deepEqual(race.map(r=>r.status).sort(),['ERROR','OK'])
+assert.equal((await redeem(offer,await invoice(25),'wrong')).status,'ERROR')
+// Redeem through the wallet so both local LNURL routes are checked by core.
+const balance=async()=>(await http('/api/v1/wallet','GET',undefined,null,guest.inkey)).balance
+const before=await balance()
+const withdraw=()=>http('/api/v1/payments','POST',{
+ out:false,amount:25,memo:offer.defaultDescription,lnurl_withdraw:offer
+},null,guest.inkey)
+const race=await Promise.all([withdraw(),withdraw()])
+assert.equal(race.filter(r=>r.extra.lnurl_response===true).length,1)
+assert.equal((await balance())-before,25000)
 assert.equal((await pub(first.lnurl_url)).status,'ERROR')
 assert.equal((await call(path)).used,1)
 assert.equal((await call(path+'/status')).data[0].state,'paid')
