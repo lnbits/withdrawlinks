@@ -20,7 +20,7 @@ dist = Path("dist")
 dist.mkdir(exist_ok=True)
 path = dist / f"{name}-{version}.zip"
 files = [Path("config.json"), Path("LICENSE"), Path("THIRD_PARTY_LICENSE"), Path(config["wasm"]["module"]),
-         Path(config["wasm"]["wit"])]
+         Path(config["wasm"]["wit"]), Path("local-lnurl.json")]
 if config.get("openapi"):
     files.append(Path(config["openapi"]))
 for folder, suffixes in {

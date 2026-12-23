@@ -20,6 +20,8 @@ LNbits asks you to confirm each batch. Artwork prints up to two vouchers per A4 
 
 Build the package below. In an isolated LNbits instance use a development WASM manifest pointing to the verified ZIP and its digest. Install with the extension manager, approve the permissions, activate, then enable for the account. Use HTTPS or Tor. The test runner supplies a temporary local registry, database and FakeWallet automatically.
 
+To redeem a voucher in a wallet on the same LNbits instance, create it using the scheme, host and port configured in `LNBITS_BASEURL`. The instance's callback URL rules must also allow that origin, including the port for local development.
+
 - Private storage read, write and transaction permissions keep invoice reservations, link counters and outcomes together.
 - Wallet listing selects an owned wallet. Background payment requires a separate per-wallet grant with an external destination policy and a per-payment cap. Choose a cap that covers the expected fiat value.
 - Utilities validate BOLT11 amounts, generate a random secret and convert fiat to sats. Fiat amounts use at most two decimal places. The rate is checked again on redemption.
